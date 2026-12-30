@@ -19,6 +19,16 @@ The original source notice remains in the postprocessor. Copyright (C) 2012-2020
 3. Select the ELECNC1836 setup and confirm the selected post, work offset, tool numbers and retract settings before posting.
 4. Review the generated program and simulate the toolpaths before running on the machine. Check the G28 return path against the actual machine and fixtures.
 
+## Custom end-of-job parking
+
+Select **Custom machine XY (G53)** under **XY-Positions at End of Job**. Enter both **Park X (machine mm)** and **Park Y (machine mm)** as absolute machine coordinates in millimetres. The post converts these values to the NC output units. The default remains **No Move**.
+
+Choose a configured Z return under **Z-Positions at End of Job**. With custom parking selected, the post issues the Z return, requests spindle stop with `M5`, then issues an absolute `G90 G53` rapid to the selected X and Y before `M30`. There is no additional wait for spindle standstill.
+
+Posting fails if the Z return is disabled, either coordinate is missing or invalid, or the target falls outside the ELECNC1836 Fusion profile (X −40 to 1840 mm, Y −40 to 3620 mm). Verify the controller travel limits, Z return and clearance over the full parking path before use. The post cannot check the physical setup.
+
+The other XY return options retain their previous behaviour.
+
 ## Program number and filename
 
 **Name/number** is the CNC12 program number. The default numeric check accepts 1 to 99999 and excludes 9100 to 9999. A value such as `1001` is valid.

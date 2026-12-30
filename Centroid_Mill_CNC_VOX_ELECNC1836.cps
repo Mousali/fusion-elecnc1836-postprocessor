@@ -52,6 +52,8 @@ properties = {
 	addDebugInfo: false, // Turn post debugging off(false) or on(true)
 	homeZatEnd: "G28", // Send machine to selected Z-Position at end of the job
 	homeXYatEnd: "none", // Send machine to selected XY-Position at end of the job
+	parkMachineX: "", // Absolute machine coordinates in mm. Blank means unset.
+	parkMachineY: "",
 	dwellFactor: 0, // Add Dwell after spindle start (0 to disable)
 	clampEnable: false, // Enable Clamp On/Off M10/M11
 	forceNumeric: true,  // Enforce Numeric ProgramName Name
@@ -116,7 +118,14 @@ propertyDefinitions = {
 			{ title: "G30", id: "G30" },
 			{ title: "G30 P3", id: "G30P3" },
 			{ title: "G30 P4", id: "G30P4" },
+			{ title: "Custom machine XY (G53)", id: "customXY" },
 			{ title: "No Move", id: "none" }]
+	},
+	parkMachineX: {
+		title: "Park X (machine mm)", description: "Custom G53 only. Enter absolute machine X in mm (-40 to 1840). Check CNC12 travel limits.", group: 1, type: "string"
+	},
+	parkMachineY: {
+		title: "Park Y (machine mm)", description: "Custom G53 only. Enter absolute machine Y in mm (-40 to 3620). Check CNC12 travel limits.", group: 1, type: "string"
 	},
 	dwellFactor: { title: "Dwell after Spindle Start (% Factor of rpm)", description: "Adds a Dwell command after a Spindle Start. This factor is the percentage of the spindel speed. A factor of 100 will delay 5000rpm by 5 seconds. (0 to disable)", group: 1, type: "integer" },
 	clampEnable: { title: "Enable Clamp On/Off (M10/M11)", description: "Enables Clamp On/Off command M10/M11", group: 1, type: "boolean" },
@@ -300,7 +309,32 @@ function writeComment(text) {
 	}
 }
 
+// CNC VOX: a blank input must never silently select machine zero.
+var parkX, parkY;
+function readParkCoordinate(value, axis, minimum, maximum) {
+	var input = String(value).replace(/^\s+|\s+$/g, "");
+	if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(input)) {
+		error("Custom machine XY requires a numeric " + axis + " coordinate in mm.");
+		return;
+	}
+	var mm = Number(input);
+	if (!isFinite(mm) || mm < minimum || mm > maximum) {
+		error("Park " + axis + " is outside the ELECNC1836 Fusion range (" + minimum + " to " + maximum + " mm).");
+		return;
+	}
+	return toPreciseUnit(mm, MM);
+}
+
 function onOpen() {
+	if (properties.homeXYatEnd == "customXY") {
+		if (!/^(G28|G30|G30P3|G30P4)$/.test(properties.homeZatEnd)) {
+			error("Custom machine XY requires an end-of-job Z return. Select G28 or a configured G30 return.");
+			return;
+		}
+		// Bounds from the ELECNC1836 Fusion machine definition, not controller soft limits.
+		parkX = readParkCoordinate(properties.parkMachineX, "X", -40, 1840);
+		parkY = readParkCoordinate(properties.parkMachineY, "Y", -40, 3620);
+	}
 	nc_folderName = properties.nc_folderName;
 	if (properties.addDebugInfo) {  //Activates Debug Mode. -swissi
 		setWriteInvocations(true);
@@ -2520,6 +2554,12 @@ function onClose() {
 	}
 	//Added selectable Properties to position the X & Y-Axis at the end of the Job -swissi
 	switch (properties.homeXYatEnd) {
+		case "customXY":
+			onCommand(COMMAND_STOP_SPINDLE);
+			// CNC12 G53 is a machine-coordinate rapid. The preceding Z return uses G91.
+			gAbsIncModal.reset();
+			writeBlock(gAbsIncModal.format(90), gFormat.format(53), "X" + xyzFormat.format(parkX), "Y" + xyzFormat.format(parkY));
+			break;
 		case "G28":
 			if (!machineConfiguration.hasHomePositionX() && !machineConfiguration.hasHomePositionY()) {
 				writeBlock(gFormat.format(28), gAbsIncModal.format(91), "X" + xyzFormat.format(0), "Y" + xyzFormat.format( machineConfiguration.getDepth() )); // return to home
