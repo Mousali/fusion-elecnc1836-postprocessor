@@ -6,7 +6,7 @@
   https://www.cncvox.com.au
 
   Copyright (C) 2026 CNC VOX
-  Machine-specific modifications and enhancements.
+  Machine-specific modifications and enhancements, including M6 tool details.
 
   Based on Centroid Milling swissi-005
   Original modifications by swissi.
@@ -28,7 +28,7 @@ legal = "Copyright (C) 2012-2020 by Autodesk, Inc.";
 certificationLevel = 2;
 minimumRevision = 50198;
 
-longDescription = "CNC VOX ELECNC1836 3-axis. Version 8. Confirm CNC12 reference positions, offsets and limits before use. Centroid swissi-005. CNCVOX1836-NC: {BrisbaneDate}_{FusionFolder}_{documentName}_{nc_program_setup_name}_{nc_program_comment}";
+longDescription = "CNC VOX ELECNC1836 3-axis. Version 9. Confirm CNC12 reference positions, offsets and limits before use. Centroid swissi-005. CNCVOX1836-NC: {BrisbaneDate}_{FusionFolder}_{documentName}_{nc_program_setup_name}_{nc_program_comment}";
 
 extension = "nc";
 programNameIsInteger = false;  //Now selectable trough Properties -swissi
@@ -162,6 +162,14 @@ properties = {
 			}
 		],
 		value: "No",
+		scope: "post"
+	},
+	displayM6ToolInfo: {
+		title: "Display tool information during M6",
+		description: "Send tool details to the CNC VOX M6 prompt. Requires matching mfunc6.mac and free CNC12 variables #390-#394 and #31653-#31654. Independent of Write CNC12 Info Variables.",
+		group: "controller",
+		type: "boolean",
+		value: true,
 		scope: "post"
 	},
 	writeCNC12Vars: {
@@ -1022,7 +1030,7 @@ function onOpen() {
 	writeJobHeader();
 
 	// dump tool information
-	if (getProperty("writeTools") || getProperty("writeCNC12Vars")) {  //Do this section also if writeCNC12Vars is true -swissi
+	if (getProperty("writeTools") || getProperty("writeCNC12Vars") || getProperty("displayM6ToolInfo")) {
 		zRanges = {}; //Changed to use puplic Variable zRanges -swissi
 		if (is3D()) {
 			var numberOfSections = getNumberOfSections();
@@ -1430,6 +1438,69 @@ function isProbeOperation() {
 
 // CNC VOX trial: retain the original post's full output until every translated
 // instance has been checked. Unrecognised blocks fall back without conversion.
+// Pass printable data as string arguments, never as part of the M225 format.
+// CNC12 allows 80 characters per string. Leave out comment and macro syntax.
+function m6DisplayText(value) {
+	return String(value || "").replace(/\u00b0/g, " deg").replace(/[\u00d8\u00f8]/g, " dia ")
+		.replace(/[\u2010-\u2015\u2212]/g, "-").replace(/["\u201c\u201d]/g, " in ")
+		.replace(/[^A-Za-z0-9 .,+_\/:'&=-]/g, " ").replace(/ +/g, " ").replace(/^ +| +$/g, "");
+}
+
+function m6DisplayLines(cutter, zRange) {
+	var units = unit == MM ? " mm" : " in";
+	function lengthText(value) {
+		return xyzFormat.format(value).replace(/\.$/, "") + units;
+	}
+	var name = m6DisplayText(cutter.description) || m6DisplayText(cutter.comment) || "No tool description";
+	var lines = [];
+	if (name.length > 60) {
+		var split = name.lastIndexOf(" ", 60);
+		if (split < 24 || name.length - split > 80) {
+			split = Math.min(80, Math.max(60, name.length - 80));
+		}
+		lines.push(name.slice(0, split));
+		name = name.slice(split).replace(/^ +/, "");
+	}
+	lines.push(name);
+	lines.push("Type: " + (m6DisplayText(getToolTypeName(cutter.type)) || "Unspecified"));
+	var dims = "Diameter: " + lengthText(cutter.diameter);
+	if (cutter.taperAngle > 0 && cutter.taperAngle < Math.PI) {
+		dims += "   Taper: " + taperFormat.format(cutter.taperAngle) + " deg";
+	}
+	if (cutter.cornerRadius > 0) {
+		dims += "   CR: " + lengthText(cutter.cornerRadius);
+	}
+	lines.push(dims);
+	lines.push("Z min: " + (zRange ? lengthText(zRange.getMinimum()) : "Unavailable"));
+	for (var i = 0; i < lines.length; ++i) {
+		if (lines[i].length > 80) {
+			warning("M6 display text shortened for T" + cutter.number + " (CNC12 string limit).");
+			lines[i] = lines[i].slice(0, 77) + "...";
+		}
+	}
+	return lines;
+}
+
+function writeM6Display(cutter) {
+	var lines = m6DisplayLines(cutter, zRanges[cutter.number]);
+	// Disarm before writing. Only the final assignment identifies a complete message.
+	var blocks = ["#31653 = 0"];
+	for (var i = 0; i < 5; ++i) {
+		blocks.push("#" + (390 + i) + ' = "' + (lines[i] || "") + '"');
+	}
+	blocks.push("#31653 = " + toolFormat.format(cutter.number));
+	if (patternRun) {
+		if (patternRun.count || patternRun.m6Blocks) {
+			patternRun.valid = false;
+		} else {
+			patternRun.m6Blocks = blocks;
+		}
+	}
+	for (var i = 0; i < blocks.length; ++i) {
+		writeBlock(blocks[i]);
+	}
+}
+
 var patternRun;
 var patternLabel = 7000;
 
@@ -1545,12 +1616,21 @@ function makePatternLoop(plain, run) {
 		return;
 	}
 	var first = copies[0].split(eol);
+	// Match the exact message we emitted. Keep it before M6, outside the loop.
+	var toolIndex = 2;
+	if (run.m6Blocks) {
+		for (var b = 0; b < run.m6Blocks.length; ++b) {
+			if (first[toolIndex++] !== run.m6Blocks[b]) return;
+		}
+		if (first[toolIndex] !== "T" + toolFormat.format(run.tool) + hFormat.format(run.tool) + "M6") return;
+	}
 	// A spindle-start dwell is emitted only on tool entry. Leave it outside the loop.
-	var wcs = /^G4P\d+(?:\.\d*)?$/.test(first[4]) ? 5 : 4;
+	var wcs = toolIndex + 2;
+	if (/^G4P\d+(?:\.\d*)?$/.test(first[wcs])) ++wcs;
 	var startZ = wcs + 3;
 	// Require the normal absolute, three-axis, single-tool entry. Keep it outside the loop.
 	if (first.length < startZ + 5 || first[0] != "G28G91Z0." || first[1] != "G90" ||
-		!/^T\d+H\d+M6$/.test(first[2]) || !/^S\d+M3$/.test(first[3]) ||
+		!/^T\d+H\d+M6$/.test(first[toolIndex]) || !/^S\d+M3$/.test(first[toolIndex + 1]) ||
 		!/^G5[4-9]$/.test(first[wcs]) || first[wcs + 1].slice(0, 2) != "G0") {
 		return;
 	}
@@ -1865,6 +1945,9 @@ function onSection() {
 			warning(localize("Tool number exceeds maximum value."));
 		}
 
+		if (getProperty("displayM6ToolInfo")) {
+			writeM6Display(tool);
+		}
 		writeBlock("T" + toolFormat.format(tool.number), hFormat.format(tool.number), mFormat.format(6));
 		if (simActive()) {
 			simulation.performToolChangeCycle();

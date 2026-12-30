@@ -12,9 +12,25 @@ CNC VOX uses this Autodesk Fusion postprocessor to generate `.nc` files for its 
 
 The original source notice remains in the postprocessor. Copyright (C) 2012-2020 by Autodesk, Inc. All rights reserved.
 
-## Version 8
+## Version 9
 
 The cloud machine uses `cloud://Centroid_Mill_CNC_VOX_ELECNC1836.cps`. The post requires Autodesk CAM post engine revision 50198 or later. Keep the existing filename when updating the cloud library.
+
+### Tool details during M6
+
+**CNC12 → Display tool information during M6** is on by default. It works independently of **Write tool list** and **Write CNC12 Info Variables**. Leave the latter off for compact patterns. If the controller uses these variables for another purpose, turn off the M6 display option before posting.
+
+Pair the post with the [CNC VOX M6 macro](https://github.com/Mousali/centroid-cnc12-mfunc6). Its separate licence applies to the macro and its documentation. This repository retains its original authorship and copyright notices.
+
+Immediately before each tool change the post clears `#31653`, writes five text lines to `#390–#394`, then sets `#31653` to the requested T number. The macro consumes that number on entry using `#31654`. A missing or mismatched number leaves the original number-only prompt. If execution stops between the last assignment and M6, clear `#31653` before restarting. Check the full [macro variable list and commissioning instructions](https://github.com/Mousali/centroid-cnc12-mfunc6#before-installation) before use.
+
+The message contains the Fusion tool description (or tool comment), type, diameter, applicable taper and corner radius, and the lowest Z for that tool across the posted sections when available. Units follow the NC output. Each string is limited to 80 characters. Longer names can use two lines. The post warns if it truncates a field. The T number remains authoritative.
+
+Compact patterns keep the message and tool change outside the repeated moves. With the display option off, the post omits all seven message assignments.
+
+### Version 9 verification
+
+Autodesk CAM Post Processor 5.447.0 produced 13 tool changes across five comparison runs. With the display off, output matched Version 8 after excluding timestamps. With it on, only the message assignments differed after excluding timestamps. Separate tests covered T154 and four simulated cutting and drilling patterns with and without a spindle dwell. These are offline tests. Verify the machine configuration and operator prompt on the controller.
 
 ### Compact pattern loops (TEST ONLY)
 
