@@ -1,8 +1,19 @@
 /**
+  CNC VOX - ELECNC1836 Postprocessor
+  Autodesk Fusion | Centroid CNC12
+
+  Developed and maintained by CNC VOX
+  https://www.cncvox.com.au
+
+  Copyright (C) 2026 CNC VOX
+  Machine-specific modifications and enhancements.
+
+  Based on Centroid Milling swissi-005
+  Original modifications by swissi.
+
+  Original Centroid postprocessor
   Copyright (C) 2012-2020 by Autodesk, Inc.
   All rights reserved.
-
-  Centroid post processor configuration.
 
   $Revision: 42680 5c1fa50acdb1bb63ef5f7fa14280f184facca587 $
   $Date: 2020-03-09 16:22:50 $
