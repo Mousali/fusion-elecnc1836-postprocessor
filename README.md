@@ -12,9 +12,21 @@ CNC VOX uses this Autodesk Fusion postprocessor to generate `.nc` files for its 
 
 The original source notice remains in the postprocessor. Copyright (C) 2012-2020 by Autodesk, Inc. All rights reserved.
 
-## Version 7
+## Version 8
 
 The cloud machine uses `cloud://Centroid_Mill_CNC_VOX_ELECNC1836.cps`. The post requires Autodesk CAM post engine revision 50198 or later. Keep the existing filename when updating the cloud library.
+
+### Compact pattern loops (TEST ONLY)
+
+**Motion and cycles → Compact pattern loops** defaults to off. It is an experimental option for CNC12. The standard output is unchanged with this option off.
+
+For best results, select **Order by tool** or **Order by operation** in the Fusion pattern. The post only combines consecutive instances of the same operation. **Preserve order** can alternate tools, which leaves those operations expanded.
+
+The post checks the emitted metric moves for a constant XY translation across a line or a complete rectangular grid. It requires a compatible G28, G90, tool change and G54–G59 entry, and supports an optional spindle-start dwell. It keeps the tool change, spindle start, dwell and length compensation outside the loop. Simple radius-format cutting and G81 drilling can qualify. The post keeps expanded blocks if it cannot verify the match or if the loop is larger. Disable sequence numbering, separate words, optional sections and custom start or end commands for the trial. Manual pass-through code is rejected when the option is on.
+
+The loop uses **#147–#149** and **N7000–N8999**. Check those ranges against local macros and verify CNC12 macro support before use. Do not start midway through a loop. Verify the complete program in simulation. The tests below compare generated instructions in software and do not establish machine compatibility.
+
+In a 2 × 2 pattern with 200 mm spacing, the pocket and drilling operations produced two loops. With stock graphics and spindle-start delays enabled the pattern fell from 449 lines to 160. Software expansion matched the original NC blocks, including both dwell commands. The test with alternating tool changes stayed expanded.
 
 ### Job header on Windows
 

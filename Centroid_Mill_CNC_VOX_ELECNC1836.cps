@@ -28,7 +28,7 @@ legal = "Copyright (C) 2012-2020 by Autodesk, Inc.";
 certificationLevel = 2;
 minimumRevision = 50198;
 
-longDescription = "CNC VOX ELECNC1836 3-axis. Version 7. Confirm CNC12 reference positions, offsets and limits before use. Centroid swissi-005. CNCVOX1836-NC: {BrisbaneDate}_{FusionFolder}_{documentName}_{nc_program_setup_name}_{nc_program_comment}";
+longDescription = "CNC VOX ELECNC1836 3-axis. Version 8. Confirm CNC12 reference positions, offsets and limits before use. Centroid swissi-005. CNCVOX1836-NC: {BrisbaneDate}_{FusionFolder}_{documentName}_{nc_program_setup_name}_{nc_program_comment}";
 
 extension = "nc";
 programNameIsInteger = false;  //Now selectable trough Properties -swissi
@@ -445,6 +445,14 @@ properties = {
 	fineLinearization: {
 		title: "Fine 3D linearisation",
 		description: "Use 0.002 mm instead of 0.01 mm for post linearisation. CAM tolerance is separate.",
+		group: "cutting",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
+	compactPatterns: {
+		title: "Compact pattern loops (TEST ONLY)",
+		description: "For CNC12 macro testing only. Reserves #147 to #149 and N7000 to N8999. Verify custom macros and simulate the entire program before use.",
 		group: "cutting",
 		type: "boolean",
 		value: false,
@@ -1258,6 +1266,10 @@ function onParameter(name, value) {
 
 //Support for Manual NC Command Pass through -swissi
 function onPassThrough(text) {
+	if (getProperty("compactPatterns")) {
+		error("Turn off compact pattern loops for manual pass-through code.");
+		return;
+	}
 	writeBlock(text);
 }
 
@@ -1416,7 +1428,192 @@ function isProbeOperation() {
 	return hasParameter("operation-strategy") && ((getParameter("operation-strategy") == "probe" || getParameter("operation-strategy") == "probe_geometry"));
 }
 
+// CNC VOX trial: retain the original post's full output until every translated
+// instance has been checked. Unrecognised blocks fall back without conversion.
+var patternRun;
+var patternLabel = 7000;
+
+function patternStart() {
+	if (patternRun) {
+		return;
+	}
+	if (!getProperty("compactPatterns") || isLastSection() || unit != MM ||
+		getProperty("showSequenceNumbers") || getProperty("separateWordsWithSpace") ||
+		getProperty("addCommandBegin") || getProperty("addCommandEnd") ||
+		getProperty("writeCNC12Vars") || getProperty("rotaryTableAxis") != "none" ||
+		getProperty("commentFormat") != "( )" || !getProperty("useRadius")) {
+		return;
+	}
+	var s = currentSection;
+	var id = s.getPatternId();
+	var name = s.getParameter("operation-comment", "");
+	if (!(id > 0) || getNextSection().getPatternId() != id ||
+		!name || /[()\r\n]/.test(name) || s.isOptional() || s.isMultiAxis()) {
+		return;
+	}
+	patternRun = {id:id, name:name, offset:s.workOffset, tool:s.getTool().number,
+		path:s.getParameter("autodeskcam:path", ""), count:0, valid:true};
+	redirectToBuffer();
+}
+
+function patternFinish() {
+	var run = patternRun;
+	if (!run) {
+		return;
+	}
+	var s = currentSection;
+	++run.count;
+	if (s.isOptional() || s.isMultiAxis() || run.offset != s.workOffset ||
+		run.tool != s.getTool().number || run.path != s.getParameter("autodeskcam:path", "") ||
+		run.name != s.getParameter("operation-comment", "")) {
+		run.valid = false;
+	}
+	if (!isLastSection() && getNextSection().getPatternId() == run.id) {
+		return;
+	}
+	var plain = getRedirectionBuffer();
+	closeRedirection();
+	patternRun = undefined;
+	var compact = run.valid && patternLabel <= 8998 && makePatternLoop(plain, run);
+	if (compact && compact.length < plain.length) {
+		write(compact);
+		patternLabel += 2;
+	} else {
+		warning("Kept expanded pattern for " + run.name + ". A smaller matching XY loop could not be verified.");
+		write(plain);
+	}
+}
+
+// All comparisons use integer micrometres at the post's metric output precision.
+function patternUM(value) {
+	return Math.round(Number(value) * 1000);
+}
+
+function patternXY(line) {
+	var m = /^X(-?\d+\.?\d{0,3})Y(-?\d+\.?\d{0,3})$/.exec(line);
+	return m && [patternUM(m[1]), patternUM(m[2])];
+}
+
+function patternWords(line, dx, dy, macro) {
+	return line.replace(/([XY])(-?\d+\.?\d{0,3})/g, function(word, axis, value) {
+		var x = axis == "X";
+		if (macro) {
+			return axis + "[" + (x ? "#148" : "#149") + (value[0] == "-" ? "" : "+") + value + "]";
+		}
+		return axis + "{" + (patternUM(value) - (x ? dx : dy)) + "}";
+	});
+}
+
+// Accept a linear array or a complete rectangular grid, in Fusion traversal order.
+function patternGrid(points) {
+	var n = points.length;
+	var a = points[1];
+	if ((!a[0] && !a[1]) || (a[0] && a[1])) {
+		return;
+	}
+	var width = 2;
+	while (width < n && points[width][0] == width * a[0] && points[width][1] == width * a[1]) {
+		++width;
+	}
+	if (n % width) {
+		return;
+	}
+	var b = width == n ? [0, 0] : points[width];
+	if (width < n && (a[0] ? (b[0] || !b[1]) : (b[1] || !b[0]))) {
+		return;
+	}
+	for (var i = 0; i < n; ++i) {
+		for (var k = 0; k < 2; ++k) {
+			if (points[i][k] != (i % width) * a[k] + Math.floor(i / width) * b[k]) {
+				return;
+			}
+		}
+	}
+	function formula(k) {
+		if (a[k]) {
+			return (width == n ? "#147" : "[#147 MOD " + width + "]") + " * " + (a[k] / 1000);
+		}
+		return b[k] ? "FIX[#147 / " + width + "] * " + (b[k] / 1000) : "0";
+	}
+	return [formula(0), formula(1)];
+}
+
+function makePatternLoop(plain, run) {
+	var eol = plain.indexOf("\r\n") >= 0 ? "\r\n" : "\n";
+	var copies = plain.split("(" + run.name + ")" + eol);
+	if (copies.length != run.count || run.count < 2) {
+		return;
+	}
+	var first = copies[0].split(eol);
+	// A spindle-start dwell is emitted only on tool entry. Leave it outside the loop.
+	var wcs = /^G4P\d+(?:\.\d*)?$/.test(first[4]) ? 5 : 4;
+	var startZ = wcs + 3;
+	// Require the normal absolute, three-axis, single-tool entry. Keep it outside the loop.
+	if (first.length < startZ + 5 || first[0] != "G28G91Z0." || first[1] != "G90" ||
+		!/^T\d+H\d+M6$/.test(first[2]) || !/^S\d+M3$/.test(first[3]) ||
+		!/^G5[4-9]$/.test(first[wcs]) || first[wcs + 1].slice(0, 2) != "G0") {
+		return;
+	}
+	var entry = first[wcs + 1].slice(2);
+	var origin = patternXY(entry);
+	var h = /^G43(Z-?\d+\.?\d{0,3})H\d+$/.exec(first[wcs + 2]);
+	if (!origin || !h || !/^Z-?\d+\.?\d{0,3}$/.test(first[startZ])) {
+		return;
+	}
+	var body = first.slice(startZ, -1);
+	var drilling = /^G98G81/.test(body[1]);
+	var end = body.length - 1;
+	if (first[first.length - 1] !== "" || body[end] != (drilling ? h[1] : "G0" + h[1])) {
+		return;
+	}
+	if (drilling) {
+		if (body[end - 1] != "G80" || !/^G98G81(?:[XYZRF]-?\d+\.?\d{0,3})+$/.test(body[1])) {
+			return;
+		}
+		for (var d = 2; d < end - 1; ++d) {
+			if (!/^(?:[XY]-?\d+\.?\d{0,3})+$/.test(body[d])) return;
+		}
+	} else {
+		if (!/^G1Z/.test(body[1])) return;
+		for (var m = 1; m < end; ++m) {
+			if (!/^(?:G[0123])?(?:[XYZRF]-?\d+\.?\d{0,3})+$/.test(body[m])) return;
+		}
+	}
+	var points = [[0, 0]];
+	var canonical = patternWords(body.join(eol), 0, 0, false);
+	for (var i = 1; i < copies.length; ++i) {
+		var lines = copies[i].split(eol);
+		var xy = patternXY(lines[0]);
+		if (!xy || lines[1] != h[1] || lines.length != body.length + 3 || lines[lines.length - 1] !== "") {
+			return;
+		}
+		// G98 is already modal after the first G81. Reassert it for each call.
+		if (drilling && /^G81/.test(lines[3])) lines[3] = "G98" + lines[3];
+		var dx = xy[0] - origin[0], dy = xy[1] - origin[1];
+		if (patternWords(lines.slice(2, -1).join(eol), dx, dy, false) !== canonical) {
+			return;
+		}
+		points.push([dx, dy]);
+	}
+	var steps = patternGrid(points);
+	if (!steps) return;
+	var start = patternLabel, cut = start + 1;
+	var out = first.slice(0, startZ);
+	out.push("(CNC VOX pattern x" + run.count + ")", "#147 = 0",
+		"N" + start + " ; Pattern offset",
+		"#148 = " + steps[0], "#149 = " + steps[1],
+		"IF #147 == 0 THEN GOTO " + cut,
+		"G0" + patternWords(entry, 0, 0, true), h[1],
+		"N" + cut + " G0" + body[0]);
+	for (var j = 1; j < body.length; ++j) {
+		out.push(patternWords(body[j], 0, 0, true));
+	}
+	out.push("#147 = #147 + 1", "IF #147 < " + run.count + " THEN GOTO " + start, "");
+	return out.join(eol);
+}
+
 function onSection() {
+	patternStart();
 	if (!isProbeOperation()) checkSpeed(spindleSpeed);
 
 	//Added to make Setup Name/Notes and Tool Path Name/Notes available in CNC12 as a User-String-Variable -swissi
@@ -3002,6 +3199,7 @@ function onCommand(command) {
 function onSectionEnd() {
 	writeBlock(gPlaneModal.format(17));
 	forceAny();
+	patternFinish();
 }
 
 function writeRetract() {
