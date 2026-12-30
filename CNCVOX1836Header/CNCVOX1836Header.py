@@ -33,14 +33,16 @@ def _target(cam):
     return False
 
 
+def _named(p):
+    # Keep user parameters and renamed model dimensions. Fusion uses d50,
+    # d35_1 and similar numeric suffixes for automatic dimension names.
+    name = (p.name or '').strip()
+    return bool(name) and (p.objectType == adsk.fusion.UserParameter.classType()
+                           or not re.fullmatch(r'd[0-9]+(?:_[0-9]+)*', name))
+
+
 def _order(p):
-    # Favourites first, other named parameters next, then automatic dimensions
-    # in Fusion order so d10 is not grouped between d1 and d2.
-    if p.isFavorite:
-        return (0, p.name.casefold())
-    if re.fullmatch(r'd\d+(?:_\d+)*', p.name):
-        return (2, '')
-    return (1, p.name.casefold())
+    return (not p.isFavorite, p.name.casefold())
 
 
 def _value(p, units):
@@ -71,7 +73,8 @@ def _refresh():
     data = doc.dataFile if doc.isSaved else None
     rows = []
     units = design.unitsManager
-    for param in sorted(design.allParameters, key=_order):
+    named = (p for p in design.allParameters if _named(p))
+    for param in sorted(named, key=_order):
         try:
             value = _value(param, units)
         except (RuntimeError, ValueError, AttributeError):
