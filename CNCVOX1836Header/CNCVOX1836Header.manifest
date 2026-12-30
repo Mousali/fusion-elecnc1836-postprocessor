@@ -1,0 +1,11 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "addin",
+  "id": "d9b0b142-a61a-4f67-a2d2-3d048f4fb752",
+  "author": "CNC VOX",
+  "description": {"": "Pass the Fusion folder and design parameters to CNC VOX ELECNC1836 NC headers."},
+  "version": "1.0.0",
+  "runOnStartup": true,
+  "supportedOS": "windows",
+  "editEnabled": true
+}

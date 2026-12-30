@@ -21,20 +21,20 @@
   FORKID {310E41BD-AB61-4F3C-97B6-FEC4EB2F6499}
 */
 
-description = "CNC VOX ELECNC1836 - CENTROID Milling swissi-005";
+description = "CNC VOX ELECNC1836 - CENTROID CNC12";
 vendor = "CENTROID";
 vendorUrl = "http://www.centroidcnc.com";
 legal = "Copyright (C) 2012-2020 by Autodesk, Inc.";
 certificationLevel = 2;
-minimumRevision = 40783;
+minimumRevision = 50198;
 
-longDescription = "CNC VOX ELECNC1836 3-axis. Defaults from ACP sheet design for CNC v45. Centroid swissi-005. CNCVOX1836-NC: {BrisbaneDate}_{FusionFolder}_{documentName}_{nc_program_setup_name}_{nc_program_comment}";
+longDescription = "CNC VOX ELECNC1836 3-axis. Version 7. Confirm CNC12 reference positions, offsets and limits before use. Centroid swissi-005. CNCVOX1836-NC: {BrisbaneDate}_{FusionFolder}_{documentName}_{nc_program_setup_name}_{nc_program_comment}";
 
 extension = "nc";
 programNameIsInteger = false;  //Now selectable trough Properties -swissi
 setCodePage("ascii");
 
-capabilities = CAPABILITY_MILLING;
+capabilities = CAPABILITY_MILLING | CAPABILITY_MACHINE_SIMULATION;
 tolerance = spatial(0.01, MM);
 highFeedrate = toPreciseUnit(19000, MM);
 
@@ -46,127 +46,418 @@ maximumCircularSweep = toRad(180);
 allowHelicalMoves = true;
 allowedCircularPlanes = undefined; // allow any circular motion
 
-// user-defined properties
-properties = {
-	writeMachine: true, // write machine
-	writeTools: true, // writes the tools
-	preloadTool: false, // preloads next tool on tool change if any
-	showSequenceNumbers: false, // show sequence numbers
-	sequenceNumberStart: 10, // first sequence number
-	sequenceNumberIncrement: 5, // increment for sequence numbers
-	optionalStop: false, // optional stop
-	separateWordsWithSpace: false, // specifies that the words should be separated with a white space
-	useRadius: true, // specifies that arcs should be output using the radius (R word) instead of the I, J, and K words.
-	//Begin Properties added by -swissi
-	checkToolOffset: "No", // output program stop after tool length offset move.
-	writeCNC12Vars: false, // Write CNC12 User-String -Variables with Fusion360 Info
-	addDebugInfo: false, // Turn post debugging off(false) or on(true)
-	homeZatEnd: "G28", // Send machine to selected Z-Position at end of the job
-	homeXYatEnd: "none", // Send machine to selected XY-Position at end of the job
-	parkMachineX: "", // Absolute machine coordinates in mm. Blank means unset.
-	parkMachineY: "",
-	dwellFactor: 0, // Add Dwell after spindle start (0 to disable)
-	clampEnable: false, // Enable Clamp On/Off M10/M11
-	forceNumeric: true,  // Enforce Numeric ProgramName Name
-	addCommandBegin: "", // Add a command to the Beginning of the job
-	addCommandEnd: "", // Add a command to the End of the job
-	commentFormat: "( )", //Select the preferred formatting of the comment line
-	rotaryTableAxis: "none", // Rotary Axis along +X,+Y,+Z,-X,-Y,-Z
-	resetRotary: false, // Reset Rotary Axis at End of Job
-	smoothingProfile: -1, // smoothing profile (-1 to use current CNC12 settings, 0 to turn off smoothing, 1-99 to activate that smoothing profile)
-	safeRetract: "G28", // specifies the desired safe retract option
-	checkCNC12ToolLibrary: false, // Verifies if the Tool Diameter in the CNC12 Offset Library match the Fusion 360 Tool Library Diameter
-	checkDuplicateToolNr: true, // Verifies if the same Tool Number has been used with different Geometries
-	maxToolNr: 200, // Sets the maximum allowed Tool #
-	nc_folderName: "", // Fusion cloud folder name populated by the NC Folder Name Bridge add-in
-	//End Properties added by -swissi
-};
-
-// user-defined property definitions
-propertyDefinitions = {
-	writeMachine: { title: "Write machine", description: "Output the machine settings in the header of the code.", group: 0, type: "boolean" },
-	writeTools: { title: "Write tool list", description: "Output a tool list in the header of the code.", group: 0, type: "boolean" },
-	preloadTool: { title: "Preload tool", description: "Preloads the next tool at a tool change (if any).", group: 0, type: "boolean" },
-	showSequenceNumbers: { title: "Use sequence numbers", description: "Use sequence numbers for each block of outputted code.", group: 0, type: "boolean" },
-	sequenceNumberStart: { title: "Start sequence number", description: "The number at which to start the sequence numbers.", group: 0, type: "integer" },
-	sequenceNumberIncrement: { title: "Sequence number increment", description: "The amount by which the sequence number is incremented by in each block.", group: 0, type: "integer" },
-	optionalStop: { title: "Optional stop", description: "Outputs optional stop code during when necessary in the code.", group: 0, type: "boolean" },
-	separateWordsWithSpace: { title: "Separate words with space", description: "Adds spaces between words if 'yes' is selected.", group: 0, type: "boolean" },
-	useRadius: { title: "Radius arcs", description: "If yes is selected, arcs are outputted using radius values rather than IJK.", group: 0, type: "boolean" },
-	//Begin Property Definitions added by -swissi
-	checkToolOffset: {
-		title: "Check Tool Offset", description: "Chose between an M0 stop or M200 message to verify Tool Height Offset after tool length comp move.", group: 1, type: "enum",
-		values: [
-			{ title: "No", id: "No" },
-			{ title: "M0", id: "M0" },
-			{ title: "M200", id: "M200" }]
+// Stable property IDs keep stored Fusion settings compatible.
+propertyGroups = {
+	output: {
+		title: "Program and formatting",
+		order: 1
 	},
-	writeCNC12Vars: { title: "Write CNC12 Info Variables", description: "Write CNC12 User-String-Variables with Fusion 360 Information.", group: 1, type: "boolean" },
-	addDebugInfo: { title: "Add Debug Information", description: "Turn post debugging info On or Off", group: 1, type: "boolean" },
+	endPosition: {
+		title: "Retracts and parking",
+		order: 2
+	},
+	machineChecks: {
+		title: "Machine and tools",
+		order: 3
+	},
+	controller: {
+		title: "CNC12",
+		order: 4
+	},
+	cutting: {
+		title: "Motion and cycles",
+		order: 5
+	}
+};
+properties = {
+	writeMachine: {
+		title: "Write machine",
+		description: "Output the machine settings in the header of the code.",
+		group: "output",
+		type: "boolean",
+		value: true,
+		scope: "post"
+	},
+	writeTools: {
+		title: "Write tool list",
+		description: "Output a tool list in the header of the code.",
+		group: "machineChecks",
+		type: "boolean",
+		value: true,
+		scope: "post"
+	},
+	preloadTool: {
+		title: "Preload tool",
+		description: "Preloads the next tool at a tool change (if any).",
+		group: "machineChecks",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
+	showSequenceNumbers: {
+		title: "Use sequence numbers",
+		description: "Use sequence numbers for each block of outputted code.",
+		group: "output",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
+	sequenceNumberStart: {
+		title: "Start sequence number",
+		description: "The number at which to start the sequence numbers.",
+		group: "output",
+		type: "integer",
+		value: 10,
+		scope: "post"
+	},
+	sequenceNumberIncrement: {
+		title: "Sequence number increment",
+		description: "The amount by which the sequence number is incremented by in each block.",
+		group: "output",
+		type: "integer",
+		value: 5,
+		scope: "post"
+	},
+	optionalStop: {
+		title: "Optional stop",
+		description: "Outputs optional stop code during when necessary in the code.",
+		group: "output",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
+	separateWordsWithSpace: {
+		title: "Separate words with space",
+		description: "Adds spaces between words if 'yes' is selected.",
+		group: "output",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
+	useRadius: {
+		title: "Radius arcs",
+		description: "If yes is selected, arcs are outputted using radius values rather than IJK.",
+		group: "cutting",
+		type: "boolean",
+		value: true,
+		scope: "post"
+	},
+	checkToolOffset: {
+		title: "Check Tool Offset",
+		description: "Select an optional stop or message after length compensation.",
+		group: "machineChecks",
+		type: "enum",
+		values: [
+			{
+				title: "No",
+				id: "No"
+			},
+			{
+				title: "M0",
+				id: "M0"
+			},
+			{
+				title: "M200",
+				id: "M200"
+			}
+		],
+		value: "No",
+		scope: "post"
+	},
+	writeCNC12Vars: {
+		title: "Write CNC12 Info Variables",
+		description: "Write CNC12 User-String-Variables with Fusion 360 Information.",
+		group: "controller",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
+	addDebugInfo: {
+		title: "Add Debug Information",
+		description: "Turn post debugging info On or Off",
+		group: "controller",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
 	safeRetract: {
 		title: "Safe Retracts",
-		description: "Select safe retract option. 'Clearance Height' retracts to the operation clearance height.", group: 1, type: "enum",
+		description: "Select safe retract option. 'Clearance Height' retracts to the operation clearance height.",
+		group: "endPosition",
+		type: "enum",
 		values: [
-			{ title: "G28", id: "G28" },
-			{ title: "G30", id: "G30" },
-			{ title: "G30 P3", id: "G30P3" },
-			{ title: "G30 P4", id: "G30P4" },
-			{ title: "Clearance Height", id: "clearanceHeight" }]
+			{
+				title: "G28",
+				id: "G28"
+			},
+			{
+				title: "G30",
+				id: "G30"
+			},
+			{
+				title: "G30 P3",
+				id: "G30P3"
+			},
+			{
+				title: "G30 P4",
+				id: "G30P4"
+			},
+			{
+				title: "Clearance Height",
+				id: "clearanceHeight"
+			}
+		],
+		value: "G28",
+		scope: "post"
 	},
 	homeZatEnd: {
-		title: "Z-Positions at End of Job", description: "Selecting No Move is very risky. Only select if you know what you are doing!", group: 1, type: "enum",
+		title: "Z-Positions at End of Job",
+		description: "Select a configured Z return. XY parking requires a Z return.",
+		group: "endPosition",
+		type: "enum",
 		values: [
-			{ title: "G28", id: "G28" },
-			{ title: "G30", id: "G30" },
-			{ title: "G30 P3", id: "G30P3" },
-			{ title: "G30 P4", id: "G30P4" },
-			{ title: "No Move", id: "none" }]
+			{
+				title: "G28",
+				id: "G28"
+			},
+			{
+				title: "G30",
+				id: "G30"
+			},
+			{
+				title: "G30 P3",
+				id: "G30P3"
+			},
+			{
+				title: "G30 P4",
+				id: "G30P4"
+			},
+			{
+				title: "No Move",
+				id: "none"
+			}
+		],
+		value: "G28",
+		scope: "post"
 	},
 	homeXYatEnd: {
-		title: "XY-Positions at End of Job", description: "Select Return Position of X/Y Axis at End of Job", group: 1, type: "enum",
+		title: "XY-Positions at End of Job",
+		description: "Return after Z retract. G28 uses configured machine home when available. Custom XY uses absolute machine mm.",
+		group: "endPosition",
+		type: "enum",
 		values: [
-			{ title: "G28", id: "G28" },
-			{ title: "G30", id: "G30" },
-			{ title: "G30 P3", id: "G30P3" },
-			{ title: "G30 P4", id: "G30P4" },
-			{ title: "Custom machine XY (G53)", id: "customXY" },
-			{ title: "No Move", id: "none" }]
+			{
+				title: "G28",
+				id: "G28"
+			},
+			{
+				title: "G30",
+				id: "G30"
+			},
+			{
+				title: "G30 P3",
+				id: "G30P3"
+			},
+			{
+				title: "G30 P4",
+				id: "G30P4"
+			},
+			{
+				title: "Custom machine XY (G53)",
+				id: "customXY"
+			},
+			{
+				title: "No Move",
+				id: "none"
+			}
+		],
+		value: "none",
+		scope: "post"
 	},
 	parkMachineX: {
-		title: "Park X (machine mm)", description: "Custom G53 only. Enter absolute machine X in mm (-40 to 1840). Check CNC12 travel limits.", group: 1, type: "string"
+		title: "Park X (machine mm)",
+		description: "Absolute machine X in mm. Required for Custom machine XY.",
+		group: "endPosition",
+		type: "string",
+		value: "",
+		scope: "post"
 	},
 	parkMachineY: {
-		title: "Park Y (machine mm)", description: "Custom G53 only. Enter absolute machine Y in mm (-40 to 3620). Check CNC12 travel limits.", group: 1, type: "string"
+		title: "Park Y (machine mm)",
+		description: "Absolute machine Y in mm. Required for Custom machine XY.",
+		group: "endPosition",
+		type: "string",
+		value: "",
+		scope: "post"
 	},
-	dwellFactor: { title: "Dwell after Spindle Start (% Factor of rpm)", description: "Adds a Dwell command after a Spindle Start. This factor is the percentage of the spindel speed. A factor of 100 will delay 5000rpm by 5 seconds. (0 to disable)", group: 1, type: "integer" },
-	clampEnable: { title: "Enable Clamp On/Off (M10/M11)", description: "Enables Clamp On/Off command M10/M11", group: 1, type: "boolean" },
-	forceNumeric: { title: "Enforce Numeric Program Name", description: "Forces the Program Name to be numeric. Set to No to allow non-numeric Program Names", group: 1, type: "boolean" },
-	addCommandBegin: { title: "Add Command to Begin of Job", description: "Add a command to the begin of the job", group: 1, type: "string" },
-	addCommandEnd: { title: "Add Command to End of Job", description: "Add a command to the end of the job", group: 1, type: "string" },
+	dwellFactor: {
+		title: "Dwell after Spindle Start (% Factor of rpm)",
+		description: "Adds a Dwell command after a Spindle Start. This factor is the percentage of the spindel speed. A factor of 100 will delay 5000rpm by 5 seconds. (0 to disable)",
+		group: "cutting",
+		type: "integer",
+		value: 0,
+		scope: "post"
+	},
+	clampEnable: {
+		title: "Enable Clamp On/Off (M10/M11)",
+		description: "Enables Clamp On/Off command M10/M11",
+		group: "controller",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
+	forceNumeric: {
+		title: "Enforce Numeric Program Name",
+		description: "Forces the Program Name to be numeric. Set to No to allow non-numeric Program Names",
+		group: "controller",
+		type: "boolean",
+		value: true,
+		scope: "post"
+	},
+	addCommandBegin: {
+		title: "Add Command to Begin of Job",
+		description: "Add a command to the begin of the job",
+		group: "controller",
+		type: "string",
+		value: "",
+		scope: "post"
+	},
+	addCommandEnd: {
+		title: "Add Command to End of Job",
+		description: "Add a command to the end of the job",
+		group: "controller",
+		type: "string",
+		value: "",
+		scope: "post"
+	},
 	commentFormat: {
-		title: "Comment Line Formatting", description: "Select the formatting of the Comment line", group: 1, type: "enum",
+		title: "Comment Line Formatting",
+		description: "Select the formatting of the Comment line",
+		group: "controller",
+		type: "enum",
 		values: [
-			{ title: "( )", id: "( )" },
-			{ title: ":", id: ":" }]
+			{
+				title: "( )",
+				id: "( )"
+			},
+			{
+				title: ":",
+				id: ":"
+			}
+		],
+		value: "( )",
+		scope: "post"
 	},
 	rotaryTableAxis: {
-		title: "Rotary Table Axis", description: "Select the rotary table axis orientation. Along X=A, Y=B, Z=C", group: 1, type: "enum",
+		title: "Rotary Table Axis",
+		description: "Select the rotary table axis orientation. Along X=A, Y=B, Z=C",
+		group: "cutting",
+		type: "enum",
 		values: [
-			{ title: "No rotary", id: "none" },
-			{ title: "Along +X", id: "a" },
-			{ title: "Along +Y", id: "b" },
-			{ title: "Along +Z", id: "c" },
-			{ title: "Along -X", id: "-a" },
-			{ title: "Along -Y", id: "-b" },
-			{ title: "Along -Z", id: "-c" }]
+			{
+				title: "No rotary",
+				id: "none"
+			},
+			{
+				title: "Along +X",
+				id: "a"
+			},
+			{
+				title: "Along +Y",
+				id: "b"
+			},
+			{
+				title: "Along +Z",
+				id: "c"
+			},
+			{
+				title: "Along -X",
+				id: "-a"
+			},
+			{
+				title: "Along -Y",
+				id: "-b"
+			},
+			{
+				title: "Along -Z",
+				id: "-c"
+			}
+		],
+		value: "none",
+		scope: "post"
 	},
-	resetRotary: { title: "Reset Rotary Axis at End of Job", description: "Reset Rotary Axis at End of Job", group: 1, type: "boolean" },
-	smoothingProfile: { title: "Smoothing Profile", description: "-1 to use current CNC12 settings, 0 to turn off smoothing, 1-99 to activate that smoothing profile.", group: 1, type: "integer" },
-	checkCNC12ToolLibrary: { title: "Check/Update CNC12 Tool Library ", description: "Compares Tool Diameter between Fusion and CNC12 Tool Library and updates CNC12 if requested", group: 1, type: "boolean" },
-	checkDuplicateToolNr: { title: "Check Tool# for Duplicates", description: "Checks if the same Tool# has been used with different Geometries", group: 1, type: "boolean" },
-	maxToolNr: { title: "Maximum allowed Number of Tools", description: "If this Tool# is exceeded, the Post Processor will fail with an Error Message", group: 1, type: "integer" },
-	nc_folderName: { title: "Fusion Cloud Folder Name", description: "Populated by the NC Folder Name Bridge add-in for use as properties.nc_folderName.", group: 1, type: "string" },
-	//End Property Definitions added by -swissi
+	resetRotary: {
+		title: "Reset Rotary Axis at End of Job",
+		description: "Reset Rotary Axis at End of Job",
+		group: "cutting",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
+	smoothingProfile: {
+		title: "Smoothing Profile",
+		description: "-1 to use current CNC12 settings, 0 to turn off smoothing, 1-99 to activate that smoothing profile.",
+		group: "cutting",
+		type: "integer",
+		value: -1,
+		scope: "post"
+	},
+	checkCNC12ToolLibrary: {
+		title: "Check/Update CNC12 Tool Library ",
+		description: "Compares Tool Diameter between Fusion and CNC12 Tool Library and updates CNC12 if requested",
+		group: "machineChecks",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
+	checkDuplicateToolNr: {
+		title: "Check Tool# for Duplicates",
+		description: "Checks if the same Tool# has been used with different Geometries",
+		group: "machineChecks",
+		type: "boolean",
+		value: true,
+		scope: "post"
+	},
+	maxToolNr: {
+		title: "Highest tool or offset number",
+		description: "If this Tool# is exceeded, the Post Processor will fail with an Error Message",
+		group: "machineChecks",
+		type: "integer",
+		value: 200,
+		scope: "post"
+	},
+	nc_folderName: {
+		title: "Fusion Cloud Folder Name",
+		description: "Fusion cloud folder from the companion add-in.",
+		group: "controller",
+		type: "string",
+		value: "",
+		scope: "post"
+	},
+	stockGraphics: {
+		title: "Stock bounds for CNC12 5.40+",
+		description: "Write XYZ material limits for runtime graphics. Requires compatible CNC12 graphics.",
+		group: "output",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
+	fineLinearization: {
+		title: "Fine 3D linearisation",
+		description: "Use 0.002 mm instead of 0.01 mm for post linearisation. CAM tolerance is separate.",
+		group: "cutting",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	},
+	rigidTap: {
+		title: "Verified rigid tapping (Q pitch)",
+		description: "Requires encoder, synchronised spindle and rigid tapping enabled in CNC12. Also enables full-retract peck tapping. Leave off until verified.",
+		group: "cutting",
+		type: "boolean",
+		value: false,
+		scope: "post"
+	}
 };
 
 // Begin Customizable CNC12 User-String-Variables. Valid Numbers #300 - #399. -swissi
@@ -290,9 +581,9 @@ var probingCycleFile = "c:\\cncm\\probing\\F_cycles.cnc"
 
 //Writes the specified block.
 function writeBlock() {
-	if (properties.showSequenceNumbers) {
+	if (getProperty("showSequenceNumbers")) {
 		writeWords2(nFormat.format(sequenceNumber), arguments); //Changed to use nFormat -swissi
-		sequenceNumber += properties.sequenceNumberIncrement;
+		sequenceNumber += getProperty("sequenceNumberIncrement");
 	} else {
 		writeWords(arguments);
 	}
@@ -300,9 +591,9 @@ function writeBlock() {
 
 //Writes Blocks preceded with a "/" so they can be skipped during execution if wanted -swissi
 function writeBlockSkip() {
-	if (properties.showSequenceNumbers) {
+	if (getProperty("showSequenceNumbers")) {
 		writeWords2("/", nFormat.format(sequenceNumber), arguments);
-		sequenceNumber += properties.sequenceNumberIncrement;
+		sequenceNumber += getProperty("sequenceNumberIncrement");
 	} else {
 		writeWords("/", arguments);
 	}
@@ -310,7 +601,7 @@ function writeBlockSkip() {
 
 //Format type of comment line can be selected in Properties -swissi
 function writeComment(text) {
-	switch (properties.commentFormat) {
+	switch (getProperty("commentFormat")) {
 		case ":":
 			writeln(":" + text);
 			break;
@@ -336,29 +627,252 @@ function readParkCoordinate(value, axis, minimum, maximum) {
 	return toPreciseUnit(mm, MM);
 }
 
-function onOpen() {
-	if (properties.homeXYatEnd == "customXY") {
-		if (!/^(G28|G30|G30P3|G30P4)$/.test(properties.homeZatEnd)) {
-			error("Custom machine XY requires an end-of-job Z return. Select G28 or a configured G30 return.");
-			return;
-		}
-		// Bounds from the ELECNC1836 Fusion machine definition, not controller soft limits.
-		parkX = readParkCoordinate(properties.parkMachineX, "X", -40, 1840);
-		parkY = readParkCoordinate(properties.parkMachineY, "Y", -40, 3620);
+// CNC VOX | profile checks. Compare spans in work coordinates, not against machine zero.
+var axisLimits, minRPM, maxRPM;
+function limitFor(axis, low, high) {
+	var r = axis.getRange();
+	var lo = toPreciseUnit(low, MM), hi = toPreciseUnit(high, MM);
+	if (machineConfiguration.isReceived() && !r.isNonRange() && r.maximum > r.minimum) {
+		lo = Math.max(lo, r.minimum);
+		hi = Math.min(hi, r.maximum);
 	}
-	nc_folderName = properties.nc_folderName;
-	if (properties.addDebugInfo) {  //Activates Debug Mode. -swissi
+	if (!(lo < hi)) error("Invalid machine axis range.");
+	return {lo:lo, hi:hi};
+}
+function checkTarget(i, v) {
+	var range = axisLimits[i];
+	if (!isFinite(v) || v < range.lo || v > range.hi) {
+		error("Machine " + "XYZ"[i] + " target exceeds travel.");
+	}
+}
+function checkSpeed(rpm) {
+	if (!isFinite(rpm) || rpm < minRPM || rpm > maxRPM) {
+		error("Spindle speed " + rpm + " rpm outside " + minRPM + " to " + maxRPM + " rpm.");
+	}
+}
+var multipleOffsets = false;
+function checkSetup() {
+	var mc = machineConfiguration;
+	axisLimits = [limitFor(mc.getAxisX(), -40, 1840), limitFor(mc.getAxisY(), -40, 3620), limitFor(mc.getAxisZ(), -220, 3)];
+	minRPM = Math.max(1000, mc.getMinimumSpindleSpeed() || 0);
+	maxRPM = Math.min(18000, mc.getMaximumSpindleSpeed() || 18000);
+	var dia = Math.min(toPreciseUnit(60, MM), mc.getMaximumToolDiameter() || Infinity);
+	var len = Math.min(toPreciseUnit(250, MM), mc.getMaximumToolLength() || Infinity);
+	var maxTool = getProperty("maxToolNr");
+	if (!(maxTool >= 1 && maxTool <= 200)) error("ELECNC1836 tool limit must be 1 to 200.");
+	var bounds = {};
+	var directions = [new Vector(1,0,0), new Vector(0,1,0), new Vector(0,0,1)];
+	for (var i = 0; i < getNumberOfSections(); ++i) {
+		var section = getSection(i), t = section.getTool();
+		var label = "Section " + (i + 1) + ", T" + t.number + ": ";
+		// The profile has one manual station. Tool numbers identify library entries.
+		if (!(t.number >= 1 && t.number <= maxTool && t.lengthOffset >= 0 && t.lengthOffset <= maxTool &&
+			t.diameterOffset >= 0 && t.diameterOffset <= maxTool)) error(label + "tool number or offset outside the allowed range.");
+		if (t.diameter > dia || t.overallLength > len || t.bodyLength > len) error(label + "tool exceeds diameter or length limit.");
+		if (t.type != TOOL_PROBE && section.getMaximumSpindleSpeed() > 0) checkSpeed(section.getMaximumSpindleSpeed());
+		if (section.workOffset != getSection(0).workOffset) multipleOffsets = true;
+		var key = "offset" + section.workOffset;
+		var spans = bounds[key] || (bounds[key] = []);
+		for (var j = 0; j < 3; ++j) {
+			var r = section.getGlobalRange(directions[j]);
+			if (!(isFinite(r.minimum) && isFinite(r.maximum) && r.maximum >= r.minimum)) {
+				error(label + "cannot verify " + "XYZ"[j] + " travel.");
+				return;
+			}
+			var span = spans[j] || (spans[j] = {lo:r.minimum, hi:r.maximum});
+			span.lo = Math.min(span.lo, r.minimum);
+			span.hi = Math.max(span.hi, r.maximum);
+			if (span.hi - span.lo > axisLimits[j].hi - axisLimits[j].lo + 1e-6) {
+				error(label + "toolpath span exceeds " + "XYZ"[j] + " travel.");
+			}
+		}
+	}
+}
+function writeStockLimits() {
+	if (!getProperty("stockGraphics")) return;
+	var box = getWorkpiece();
+	if (multipleOffsets || !box || !box.lower || !box.upper ||
+		!(box.lower.x < box.upper.x && box.lower.y < box.upper.y && box.lower.z < box.upper.z)) {
+		warning("CNC12 stock omitted. A single work offset and valid stock bounds are required.");
+		return;
+	}
+	for (var i = 0; i < 3; ++i) {
+		var a = "XYZ"[i], key = a.toLowerCase();
+		writeln(":::: " + a + "- = " + xyzFormat.format(box.lower[key]) + ", " + a + "+ = " + xyzFormat.format(box.upper[key]));
+	}
+}
+
+// Fusion simulates cutting moves. Supply the three-axis connection moves added by this post.
+function simActive() {
+	return revision >= 50198 && getSimulationStreamPath() != "" && !optionalSection;
+}
+function simulateRapid(x, y, z, machine) {
+	if (!simActive()) return;
+	if (x !== undefined) simulation.setTargetX(x);
+	if (y !== undefined) simulation.setTargetY(y);
+	if (z !== undefined) simulation.setTargetZ(z);
+	simulation.setMotionToRapid();
+	if (machine) simulation.moveToTargetInMachineCoords();
+	else simulation.moveToTargetInWorkCoords();
+}
+function simulateReturn(mode, zOnly) {
+	if (!simActive() || mode == "none") return;
+	if (mode != "G28") {
+		warning("G30 destinations are stored on CNC12 and cannot be inferred for simulation.");
+		return;
+	}
+	if (zOnly) {
+		simulateRapid(undefined, undefined, machineConfiguration.getRetractPlane(), true);
+	} else if (machineConfiguration.hasHomePositionX() && machineConfiguration.hasHomePositionY()) {
+		simulateRapid(machineConfiguration.getHomePositionX(), machineConfiguration.getHomePositionY(), undefined, true);
+	}
+}
+
+function writeEndXY() {
+	var mode = getProperty("homeXYatEnd");
+	if (mode == "none") return;
+	if (!/^(customXY|G28|G30|G30P3|G30P4|G53)$/.test(mode)) { error("Unknown XY return."); return; }
+	if (mode == "customXY") {
+		checkTarget(0, parkX);
+		checkTarget(1, parkY);
+		onCommand(COMMAND_STOP_SPINDLE);
+		gAbsIncModal.reset();
+		writeBlock(gAbsIncModal.format(90), gFormat.format(53), "X" + xyzFormat.format(parkX), "Y" + xyzFormat.format(parkY));
+		simulateRapid(parkX, parkY, undefined, true);
+		return;
+	}
+	var mc = machineConfiguration;
+	if (mode == "G53" || (mode == "G28" && (mc.hasHomePositionX() || mc.hasHomePositionY()))) {
+		var x = mc.hasHomePositionX() ? mc.getHomePositionX() : undefined;
+		var y = mc.hasHomePositionY() ? mc.getHomePositionY() : undefined;
+		if (x === undefined && y === undefined) error("G53 home requires configured machine coordinates.");
+		if (x !== undefined) checkTarget(0, x);
+		if (y !== undefined) checkTarget(1, y);
+		gAbsIncModal.reset();
+		gMotionModal.reset();
+		writeBlock(gAbsIncModal.format(90), gFormat.format(53), gMotionModal.format(0),
+			x === undefined ? undefined : "X" + xyzFormat.format(x),
+			y === undefined ? undefined : "Y" + xyzFormat.format(y));
+		simulateRapid(x, y, undefined, true);
+	} else {
+		gAbsIncModal.reset();
+		writeBlock(gFormat.format(mode == "G28" ? 28 : 30), mode.length > 3 ? mode.substr(3) : undefined,
+			gAbsIncModal.format(91), "X" + xyzFormat.format(0), "Y" + xyzFormat.format(0));
+		simulateReturn(mode, false);
+	}
+}
+
+// The Fusion post input omits the cloud folder and model parameters.
+// The local CNCVOX1836Header add-in supplies a short-lived snapshot.
+function readDesignHeader(now) {
+	var file;
+	try {
+		// Cloud post configurations are cached separately from Fusion's personal posts.
+		var folder = getConfigurationFolder();
+		var roaming = getEnvironmentVariable("APPDATA");
+		if (roaming) {
+			folder = FileSystem.getCombinedPath(roaming, "Autodesk/Fusion 360 CAM/Posts");
+		}
+		var path = FileSystem.getCombinedPath(folder, "CNCVOX1836Header.json");
+		if (!FileSystem.isFile(path)) {
+			return null;
+		}
+		file = new TextFile(path, false, "utf-8");
+		var data = JSON.parse(file.readln());
+		var age = now.getTime() / 1000 - data.created;
+		if (data.document && data.document == getGlobalParameter("document-id", "") &&
+			data.id == getGlobalParameter("datafile-id", "") &&
+			data.version == getGlobalParameter("datafile-version-id", "") &&
+			age >= -5 && age <= 900 && Array.isArray(data.rows)) {
+			return data;
+		}
+	} catch (e) {
+		// A missing or unreadable snapshot must never affect the toolpath.
+	} finally {
+		if (file) {
+			file.close();
+		}
+	}
+	return null;
+}
+
+function writeHeaderLine(text) {
+	// Keep user text inside one comment, even for multiline Fusion values.
+	var line = String(text).replace(/\(/g, "[").replace(/\)/g, "]").replace(/[%\x00-\x1f\x7f]/g, " ");
+	line = line.replace(/\u00b0/g, "deg").replace(/[^\x20-\x7e]/g, "?").replace(/ +/g, " ").trim();
+	if (line.length > 120) {
+		line = line.slice(0, 117) + "...";
+	}
+	writeComment(line);
+}
+
+function writeJobHeader() {
+	var now = new Date();
+	var data = readDesignHeader(now);
+	var design = getGlobalParameter("document-path", "").split(/[\\\/]/).pop();
+	// Brisbane uses UTC+10 year-round.
+	var stamp = new Date(now.getTime() + 10 * 3600000).toISOString().slice(0, 19) + "+10:00";
+	writeHeaderLine("Client: " + (data ? data.folder : "Unavailable"));
+	writeHeaderLine("Design: " + (design || "Unsaved"));
+	writeHeaderLine("Timestamp: " + stamp);
+	var setups = [];
+	var offsets = [];
+	for (var i = 0; i < getNumberOfSections(); ++i) {
+		var section = getSection(i);
+		var path = section.getParameter("autodeskcam:path", "").split("\\");
+		var setup = section.getParameter("job-description", "") || path[1] || getGlobalParameter("job-description", "");
+		if (setup && setups.indexOf(setup) == -1) {
+			setups.push(setup);
+		}
+		var offset = section.workOffset || 1;
+		var wcs = offset > 6 ? "E" + offset : "G" + (53 + offset);
+		if (offsets.indexOf(wcs) == -1) {
+			offsets.push(wcs);
+		}
+	}
+	writeHeaderLine("Setup: " + (setups.join(", ") || getGlobalParameter("job-description", "Unavailable")));
+	writeHeaderLine("Program Comments: " + (programComment || ""));
+	writeHeaderLine("WCS: " + (offsets.join(", ") || "Unavailable"));
+	if (data) {
+		writeHeaderLine("Design parameters:");
+		for (var j = 0; j < data.rows.length; ++j) {
+			writeHeaderLine(data.rows[j][0] + " = " + data.rows[j][1]);
+		}
+	} else {
+		writeHeaderLine("Design parameters: Unavailable");
+		warning("Folder and design parameters unavailable. Start CNCVOX1836Header and reopen Post Process.");
+	}
+	var user = getGlobalParameter("display-name", "") || getGlobalParameter("username", "");
+	if (user && user.indexOf("@") == -1) {
+		writeHeaderLine("Generated by: " + user);
+	}
+}
+
+function onOpen() {
+	checkSetup();
+	if (getProperty("fineLinearization")) tolerance = spatial(0.002, MM);
+	if (getProperty("homeXYatEnd") != "none" && !/^(G28|G30|G30P3|G30P4)$/.test(getProperty("homeZatEnd"))) {
+		error("End-of-job XY requires a Z return.");
+		return;
+	}
+	if (getProperty("homeXYatEnd") == "customXY") {
+		// Bounds from the ELECNC1836 Fusion machine definition, not controller soft limits.
+		parkX = readParkCoordinate(getProperty("parkMachineX"), "X", -40, 1840);
+		parkY = readParkCoordinate(getProperty("parkMachineY"), "Y", -40, 3620);
+	}
+	nc_folderName = getProperty("nc_folderName");
+	if (getProperty("addDebugInfo")) {  //Activates Debug Mode. -swissi
 		setWriteInvocations(true);
 		setWriteStack(false);
 		writeln("!DEBUG: onOpen()")
 	}
 
-	if (properties.useRadius) {
+	if (getProperty("useRadius")) {
 		maximumCircularSweep = toRad(90); // avoid potential center calculation errors for CNC
 	}
 	gRotationModal.format(69); // Default to G69 Rotation Off -swissi
 	//Check for duplicate Tool Numbers with different cutter geometry-swissi
-	if (properties.checkDuplicateToolNr) {
+	if (getProperty("checkDuplicateToolNr")) {
 		for (var i = 0; i < getNumberOfSections(); ++i) {
 			var sectioni = getSection(i);
 			var tooli = sectioni.getTool();
@@ -381,7 +895,7 @@ function onOpen() {
 	}
 
 	//Begin Settings for Property Rotary Axis -swissi
-	switch (properties.rotaryTableAxis) {
+	switch (getProperty("rotaryTableAxis")) {
 		case "none":
 			break;
 		case "a":
@@ -433,11 +947,11 @@ function onOpen() {
 		cOutput.disable();
 	}
 
-	if (!properties.separateWordsWithSpace) {
+	if (!getProperty("separateWordsWithSpace")) {
 		setWordSeparator("");
 	}
 
-	sequenceNumber = properties.sequenceNumberStart;
+	sequenceNumber = getProperty("sequenceNumberStart");
 	writeln("%");
 
 	//Begin modified Section to allow non-numeric Program Names -swissi
@@ -446,7 +960,7 @@ function onOpen() {
 		return;
 	}
 
-	if (properties.forceNumeric) {
+	if (getProperty("forceNumeric")) {
 		var programId;
 		try {
 			programId = getAsInt(programName);
@@ -464,9 +978,10 @@ function onOpen() {
 		writeln("O" + oFormat.format(programId));
 	}
 	//End modified Section to allow non-numeric Program Names
+	writeStockLimits();
 
 	//Get Global Parameters -swissi
-	if (properties.writeCNC12Vars) {
+	if (getProperty("writeCNC12Vars")) {
 		if (hasGlobalParameter("document-path")) {
 			var comment = getGlobalParameter("document-path");
 			if (comment && designNameVar != "") {
@@ -481,17 +996,13 @@ function onOpen() {
 		}
 	} else {
 		writeComment(programName);
-		if (programComment) {
-			writeComment(programComment);
-		}
 	}
 
 	// dump machine configuration
 	var vendor = machineConfiguration.getVendor();
 	var model = machineConfiguration.getModel();
-	var description = machineConfiguration.getDescription();
 
-	if (properties.writeMachine && (vendor || model || description)) {
+	if (getProperty("writeMachine") && (vendor || model)) {
 		writeComment(localize("Machine"));
 		if (vendor) {
 			writeComment("  " + localize("vendor") + ": " + vendor);
@@ -499,13 +1010,11 @@ function onOpen() {
 		if (model) {
 			writeComment("  " + localize("model") + ": " + model);
 		}
-		if (description) {
-			writeComment("  " + localize("description") + ": " + description);
-		}
 	}
+	writeJobHeader();
 
 	// dump tool information
-	if (properties.writeTools || properties.writeCNC12Vars) {  //Do this section also if writeCNC12Vars is true -swissi
+	if (getProperty("writeTools") || getProperty("writeCNC12Vars")) {  //Do this section also if writeCNC12Vars is true -swissi
 		zRanges = {}; //Changed to use puplic Variable zRanges -swissi
 		if (is3D()) {
 			var numberOfSections = getNumberOfSections();
@@ -522,7 +1031,7 @@ function onOpen() {
 		}
 
 		var tools = getToolTable();
-		if (tools.getNumberOfTools() > 0 && properties.writeTools) {
+		if (tools.getNumberOfTools() > 0 && getProperty("writeTools")) {
 			for (var i = 0; i < tools.getNumberOfTools(); ++i) {
 				var tool = tools.getTool(i);
 				var comment = "T" + toolFormat.format(tool.number) + "  " +
@@ -546,7 +1055,7 @@ function onOpen() {
 	}
 	// Make the first 10 Tools available in CNC12 variables if requested -swissi
 	var tools = getToolTable();
-	if (properties.writeTools && properties.writeCNC12Vars) {
+	if (getProperty("writeTools") && getProperty("writeCNC12Vars")) {
 		for (var i = 0; i < 10; ++i) {
 			if (i < tools.getNumberOfTools()) {
 				var tool = tools.getTool(i);
@@ -625,7 +1134,7 @@ function onOpen() {
 
 	// Create code to compare Tool Diameters between Fusion and CNC12 Tool Library and Update CNC12 if requested -swissi
 	var tools = getToolTable();
-	if (properties.checkCNC12ToolLibrary) {
+	if (getProperty("checkCNC12ToolLibrary")) {
 		writeComment("******************** Begin of Tool Library Diameters check ********************");
 		writeBlock("#" + toolFormat.format(toolNrVar) + " = " + tools.getNumberOfTools());
 		for (var i = 0; i < tools.getNumberOfTools(); ++i) {
@@ -637,7 +1146,7 @@ function onOpen() {
 		}
 		writeBlock("#100 = 0");
 		writeBlock("#101 = 0");
-		if (properties.showSequenceNumbers) {
+		if (getProperty("showSequenceNumbers")) {
 			gotoSequenceNr = sequenceNumber
 			writeBlock(" ;Begin of Tool Check Loop");
 		} else {
@@ -719,7 +1228,7 @@ function onParameter(name, value) {
 		overridingProbeWorkOffset = (value > 0) ? value : 1;
 	}
 
-	if (properties.writeCNC12Vars) {
+	if (getProperty("writeCNC12Vars")) {
 		switch (name) {
 			case "display":
 				writeBlock("M200 " + "\"" + value.slice(0, 90) + "\"");
@@ -822,7 +1331,7 @@ function setWorkPlane(abc) {
 		return; // no change
 	}
 
-	if (properties.clampEnable) { //Enabling/disabling Clamps (M10/M11) is now a Property -swissi
+	if (getProperty("clampEnable")) { //Enabling/disabling Clamps (M10/M11) is now a Property -swissi
 		onCommand(COMMAND_UNLOCK_MULTI_AXIS);
 	}
 
@@ -838,7 +1347,7 @@ function setWorkPlane(abc) {
 		conditional(machineConfiguration.isMachineCoordinate(2), "C" + abcFormat.format(abc.z))
 	);
 
-	if (properties.clampEnable) { //Enabling/disabling Clamps (M10/M11) is now a Property -swissi
+	if (getProperty("clampEnable")) { //Enabling/disabling Clamps (M10/M11) is now a Property -swissi
 		onCommand(COMMAND_LOCK_MULTI_AXIS);
 	}
 
@@ -908,9 +1417,10 @@ function isProbeOperation() {
 }
 
 function onSection() {
+	if (!isProbeOperation()) checkSpeed(spindleSpeed);
 
 	//Added to make Setup Name/Notes and Tool Path Name/Notes available in CNC12 as a User-String-Variable -swissi
-	if (properties.writeCNC12Vars) {
+	if (getProperty("writeCNC12Vars")) {
 		//if (isFirstSection() || tool.number != getPreviousSection().getTool().number) { //Add blocks only in the first section or when tool changes
 		if (isFirstSection() || getPreviousSection().workOffset != currentSection.workOffset) { //Add block only when Setup has changed
 			if (hasParameter("job-description") && setupNameVar != "") {
@@ -945,7 +1455,7 @@ function onSection() {
 	}
 
 	//Begin - Write Tool, Feed and Speed Info CNC12 Variables -swissi
-	if (properties.writeCNC12Vars && writeToolLineVar != "") {
+	if (getProperty("writeCNC12Vars") && writeToolLineVar != "") {
 		var toolinfo = "T" + toolFormat.format(tool.number) + "  " +
 			"D=" + xyzFormat.format(tool.diameter) + " " +
 			localize("CR") + "=" + xyzFormat.format(tool.cornerRadius);
@@ -1110,13 +1620,13 @@ function onSection() {
 
 	//Add a user defined command to the start of the job file -swissi
 	//If the command does not start with a gG or mM and the 2nd character is not a number, the command will be added as a comment
-	if (isFirstSection() && properties.addCommandBegin != "") {
-		var addCom1 = properties.addCommandBegin.charAt(0);
-		var addCom2 = properties.addCommandBegin.charAt(1);
+	if (isFirstSection() && getProperty("addCommandBegin") != "") {
+		var addCom1 = getProperty("addCommandBegin").charAt(0);
+		var addCom2 = getProperty("addCommandBegin").charAt(1);
 		if ((addCom1.toUpperCase() == "G" || addCom1.toUpperCase() == "M") && !isNaN(addCom2)) {
-			writeBlock(properties.addCommandBegin);
+			writeBlock(getProperty("addCommandBegin"));
 		} else {
-			writeComment(properties.addCommandBegin);
+			writeComment(getProperty("addCommandBegin"));
 		}
 	}
 
@@ -1150,15 +1660,19 @@ function onSection() {
 		forceWorkPlane();
 		retracted = true;
 
-		if (!isFirstSection() && properties.optionalStop) {
+		if (!isFirstSection() && getProperty("optionalStop")) {
 			onCommand(COMMAND_OPTIONAL_STOP);
 		}
 
-		if (tool.number > properties.maxToolNr) {
+		if (tool.number > getProperty("maxToolNr")) {
 			warning(localize("Tool number exceeds maximum value."));
 		}
 
 		writeBlock("T" + toolFormat.format(tool.number), hFormat.format(tool.number), mFormat.format(6));
+		if (simActive()) {
+			simulation.performToolChangeCycle();
+			simulation.moveToTargetInMachineCoords();
+		}
 		if (tool.comment) {
 			writeComment(tool.comment);
 		}
@@ -1179,7 +1693,7 @@ function onSection() {
 			}
 		}
 
-		if (properties.preloadTool) {
+		if (getProperty("preloadTool")) {
 			var nextTool = getNextTool(tool.number);
 			if (nextTool) {
 				writeBlock("T" + toolFormat.format(nextTool.number), hFormat.format(tool.number));
@@ -1215,8 +1729,8 @@ function onSection() {
 		);
 
 		//Adds a Dwell command after each Spindle Start if Property is selected -swissi
-		if (properties.dwellFactor > 0) {
-			var dwellTime = tool.spindleRPM / 1000 * (properties.dwellFactor / 100);  //dwell calculated based on spindle speed
+		if (getProperty("dwellFactor") > 0) {
+			var dwellTime = tool.spindleRPM / 1000 * (getProperty("dwellFactor") / 100);  //dwell calculated based on spindle speed
 			dwellTime = Math.round(dwellTime * 1e1) / 1e1; //rounds variable to 1 decimal
 			onDwell(dwellTime); //Add dwell after spindle start
 		}
@@ -1263,12 +1777,13 @@ function onSection() {
 	if (!retracted && !insertToolCall) {
 		if (getCurrentPosition().z < initialPosition.z) {
 			writeBlock(gMotionModal.format(0), zOutput.format(initialPosition.z));
+			simulateRapid(undefined, undefined, initialPosition.z, false);
 		}
 	}
 
 	if (insertToolCall || retracted) {
 		var lengthOffset = tool.lengthOffset;
-		if (lengthOffset > properties.maxToolNr) {
+		if (lengthOffset > getProperty("maxToolNr")) {
 			error(localize("Length offset out of range."));
 			return;
 		}
@@ -1282,8 +1797,10 @@ function onSection() {
 				gMotionModal.format(0), xOutput.format(initialPosition.x), yOutput.format(initialPosition.y)
 			);
 			writeBlock(gMotionModal.format(0), gFormat.format(43), zOutput.format(initialPosition.z), hFormat.format(lengthOffset));
+			simulateRapid(initialPosition.x, initialPosition.y, undefined, false);
+			simulateRapid(undefined, undefined, initialPosition.z, false);
 			//Add a M0 Command or M200 Message after each tool length offset so user can verify correct offset -swissi
-			switch (properties.checkToolOffset) {
+			switch (getProperty("checkToolOffset")) {
 				case "No":
 					break;
 				case "M0":
@@ -1313,6 +1830,7 @@ function onSection() {
 				yOutput.format(initialPosition.y),
 				zOutput.format(initialPosition.z), hFormat.format(lengthOffset)
 			);
+			simulateRapid(initialPosition.x, initialPosition.y, initialPosition.z, false);
 		}
 	} else {
 		writeBlock(
@@ -1321,13 +1839,14 @@ function onSection() {
 			xOutput.format(initialPosition.x),
 			yOutput.format(initialPosition.y)
 		);
+		simulateRapid(initialPosition.x, initialPosition.y, undefined, false);
 	}
 
-	if (properties.smoothingProfile >= 0) {
-		if (properties.smoothingProfile > 99) {
+	if (getProperty("smoothingProfile") >= 0) {
+		if (getProperty("smoothingProfile") > 99) {
 			error(localize("Smoothing Profile Number must be <= 99."));
 		}
-		writeBlock(gFormat.format(64), "ON P" + xyzFormat.format(properties.smoothingProfile));
+		writeBlock(gFormat.format(64), "ON P" + xyzFormat.format(getProperty("smoothingProfile")));
 	}
 
 	//03/26/2020 -swissi
@@ -1355,6 +1874,7 @@ function onDwell(seconds) {
 }
 
 function onSpindleSpeed(spindleSpeed) {
+	checkSpeed(spindleSpeed);
 	writeBlock(sOutput.format(spindleSpeed));
 }
 
@@ -1410,7 +1930,7 @@ function getAngularProbingMode() {
 */
 function setProbingAngle() {
 	if ((g68RotationMode == 1) || (g68RotationMode == 2)) { // Rotate coordinate system for Angle Probing
-		if (!properties.useG54x4) {
+		if (!getProperty("useG54x4", false)) {
 			gRotationModal.reset();
 			gAbsIncModal.reset();
 			writeBlock(
@@ -1435,7 +1955,59 @@ function setProbingAngle() {
 }
 //End 03/26/2020 -swissi
 
+// CNC12 Q is thread lead and is non-modal. Reissue it for every hole and every peck.
+var pitchFormat = createFormat({decimals:6, forceDecimal:true});
+function postRigidPoint(x, y, z) {
+	var left = tool.type == TOOL_TAP_LEFT_HAND;
+	var peck = cycleType == "tapping-with-chip-breaking";
+	var lead = tool.getThreadPitch();
+	var top = cycle.stock;
+	var step = peck ? cycle.incrementalDepth : top - z;
+	if (!isSameDirection(getRotation().forward, new Vector(0,0,1)) || incrementalMode ||
+		(!left && tool.type != TOOL_TAP_RIGHT_HAND) || left == tool.clockwise ||
+		(cycleType == "left-tapping" && !left) || (cycleType == "right-tapping" && left)) {
+		error("Rigid tapping requires matching tap hand, spindle direction and a vertical absolute cycle.");
+		return;
+	}
+	if (!(lead > 0 && isFinite(lead) && Number(pitchFormat.format(lead)) > 0 &&
+		step > 0 && isFinite(step) && top > z && cycle.retract > top && cycle.clearance >= cycle.retract &&
+		isFinite(x) && isFinite(y) && isFinite(z) && isFinite(top) && isFinite(cycle.retract) &&
+		Math.ceil((top - z) / step) <= 1000 && xyzFormat.areDifferent(top,top-step))) {
+		error("Invalid rigid tapping pitch, depth, peck increment or clearance.");
+		return;
+	}
+	if (isFirstCyclePoint()) repositionToCycleClearance(cycle, x, y, z);
+	var depth = top;
+	for (var i = 1; i <= 1000; ++i) {
+		var target = Math.max(z, top - step * i);
+		if (!xyzFormat.areDifferent(target, z)) target = z;
+		if (!(target < depth && xyzFormat.areDifferent(target, depth))) {
+			error("Tap depth increment is below the NC resolution.");
+			return;
+		}
+		gCycleModal.reset();
+		writeBlock(gRetractModal.format(98), gAbsIncModal.format(90), gCycleModal.format(left ? 74 : 84),
+			getCommonCycle(x, y, target, cycle.retract),
+			cycle.dwell > 0 ? "P" + secFormat.format(cycle.dwell) : undefined,
+			"Q" + pitchFormat.format(lead));
+		depth = target;
+		if (target == z) break;
+	}
+	if (depth != z) error("Incomplete tapping cycle.");
+	feedOutput.reset();
+}
+
 function onCyclePoint(x, y, z) {
+	if (/^(tapping|left-tapping|right-tapping|tapping-with-chip-breaking)$/.test(cycleType)) {
+		if (getProperty("rigidTap")) {
+			postRigidPoint(x, y, z);
+			return;
+		}
+		if (cycleType == "tapping-with-chip-breaking") {
+			error("Peck tapping requires a verified rigid tapping configuration.");
+			return;
+		}
+	}
 	if (!isSameDirection(getRotation().forward, new Vector(0, 0, 1))) {
 		expandCyclePoint(x, y, z);
 		return;
@@ -1919,7 +2491,7 @@ function onLinear(_x, _y, _z, feed) {
 		if (pendingRadiusCompensation >= 0) {
 			pendingRadiusCompensation = -1;
 			var d = tool.diameterOffset;
-			if (d > properties.maxToolNr) {
+			if (d > getProperty("maxToolNr")) {
 				warning(localize("The diameter offset exceeds the maximum value."));
 			}
 			writeBlock(gPlaneModal.format(17));
@@ -2019,7 +2591,7 @@ var inverseTimeUnits = 1.0; // 1.0 = minutes, 60.0 = seconds
 var maxInverseTime = 99999; // maximum value to output for Inverse Time feeds
 
 // Start of multi-axis feedrate logic
-/***** You can add 'properties.useInverseTime' if desired. *****/
+/***** You can add 'getProperty("useInverseTime")' if desired. *****/
 /***** 'previousABC' can be added throughout to maintain previous rotary positions. Required for Mill/Turn machines. *****/
 /***** 'headOffset' should be defined when a head rotary axis is defined. *****/
 /***** The feedrate mode must be included in motion block output (linear, circular, etc.) for Inverse Time feedrate support. *****/
@@ -2282,7 +2854,7 @@ function onCircular(clockwise, cx, cy, cz, x, y, z, feed) {
 	var start = getCurrentPosition();
 
 	if (isFullCircle()) {
-		if (properties.useRadius || isHelical()) { // radius mode does not support full arcs
+		if (getProperty("useRadius") || isHelical()) { // radius mode does not support full arcs
 			linearize(tolerance);
 			return;
 		}
@@ -2299,7 +2871,7 @@ function onCircular(clockwise, cx, cy, cz, x, y, z, feed) {
 			default:
 				linearize(tolerance);
 		}
-	} else if (!properties.useRadius) {
+	} else if (!getProperty("useRadius")) {
 		switch (getCircularPlane()) {
 			case PLANE_XY:
 				writeBlock(gPlaneModal.format(17), gMotionModal.format(clockwise ? 2 : 3), xOutput.format(x), yOutput.format(y), zOutput.format(z), iOutput.format(cx - start.x, 0), jOutput.format(cy - start.y, 0), feedOutput.format(feed));
@@ -2437,7 +3009,7 @@ function writeRetract() {
 	var _xyzMoved = new Array(false, false, false);
 	//var _useG28 = false;
 
-	if (properties.safeRetract == "clearanceHeight") {
+	if (getProperty("safeRetract") == "clearanceHeight") {
 		if (!is3D()) {
 			error(localize("Retract option 'Clearance Height' is not supported for multi-axis machining."));
 		}
@@ -2466,13 +3038,13 @@ function writeRetract() {
 	var _xHome;
 	var _yHome;
 	var _zHome;
-	if (properties.safeRetract == "G28" || properties.safeRetract == "G30" || properties.safeRetract == "G30P3" || properties.safeRetract == "G30P4") {
+	if (getProperty("safeRetract") == "G28" || getProperty("safeRetract") == "G30" || getProperty("safeRetract") == "G30P3" || getProperty("safeRetract") == "G30P4") {
 		_xHome = toPreciseUnit(0, MM);
 		_yHome = toPreciseUnit(0, MM);
 		_zHome = toPreciseUnit(0, MM);
 	} else {
 		_xHome = machineConfiguration.hasHomePositionX() ? machineConfiguration.getHomePositionX() : toPreciseUnit(0, MM);
-		_yHome = machineConfiguration.hasHomePositionY() ? machineConfiguration.getHomePositionX() : toPreciseUnit(0, MM);
+		_yHome = machineConfiguration.hasHomePositionY() ? machineConfiguration.getHomePositionY() : toPreciseUnit(0, MM);
 		_zHome = machineConfiguration.getRetractPlane() != 0 ? machineConfiguration.getRetractPlane() : toPreciseUnit(0, MM);
 	}
 	for (var i = 0; i < arguments.length; ++i) {
@@ -2496,7 +3068,7 @@ function writeRetract() {
 		}
 	}
 	if (words.length > 0) {
-		switch (properties.safeRetract) {
+		switch (getProperty("safeRetract")) {
 			case "G28":
 				gAbsIncModal.reset();
 				writeBlock(gFormat.format(28), gAbsIncModal.format(91), words);
@@ -2522,6 +3094,7 @@ function writeRetract() {
 				writeBlock(gAbsIncModal.format(90), gFormat.format(53), gMotionModal.format(0), words);
 				break;
 		}
+		if (_xyzMoved[2]) simulateReturn(getProperty("safeRetract"), true);
 		/*if (_useG28) {
 		  gAbsIncModal.reset();
 		  writeBlock(gFormat.format(28), gAbsIncModal.format(91), words);
@@ -2538,7 +3111,7 @@ function onClose() {
 	optionalSection = false;
 
 	//Added selectable Properties to position the Z-Axis at the end of the Job -swissi
-	switch (properties.homeZatEnd) {
+	switch (getProperty("homeZatEnd")) {
 		case "G28":
 			writeBlock(gFormat.format(28), gAbsIncModal.format(91), "Z" + xyzFormat.format(0)); // retract
 			zOutput.reset();
@@ -2563,95 +3136,10 @@ function onClose() {
 			zOutput.reset();
 			break;
 	}
-	//Added selectable Properties to position the X & Y-Axis at the end of the Job -swissi
-	switch (properties.homeXYatEnd) {
-		case "customXY":
-			onCommand(COMMAND_STOP_SPINDLE);
-			// CNC12 G53 is a machine-coordinate rapid. The preceding Z return uses G91.
-			gAbsIncModal.reset();
-			writeBlock(gAbsIncModal.format(90), gFormat.format(53), "X" + xyzFormat.format(parkX), "Y" + xyzFormat.format(parkY));
-			break;
-		case "G28":
-			if (!machineConfiguration.hasHomePositionX() && !machineConfiguration.hasHomePositionY()) {
-				writeBlock(gFormat.format(28), gAbsIncModal.format(91), "X" + xyzFormat.format(0), "Y" + xyzFormat.format( machineConfiguration.getDepth() )); // return to home
-			} else {
-				var homeX;
-				if (machineConfiguration.hasHomePositionX()) {
-					homeX = "X" + xyzFormat.format(machineConfiguration.getHomePositionX());
-				}
-				var homeY;
-				if (machineConfiguration.hasHomePositionY()) {
-					homeY = "Y" + xyzFormat.format( machineConfiguration.getDepth() );  // not working
-				}
-				writeBlock(gAbsIncModal.format(90), gFormat.format(53), gMotionModal.format(0), homeX, homeY);
-			};
-			break;
-		case "G30":
-			if (!machineConfiguration.hasHomePositionX() && !machineConfiguration.hasHomePositionY()) {
-				writeBlock(gFormat.format(30), gAbsIncModal.format(91), "X" + xyzFormat.format(0), "Y" + xyzFormat.format(0)); // return to home
-			} else {
-				var homeX;
-				if (machineConfiguration.hasHomePositionX()) {
-					homeX = "X" + xyzFormat.format(machineConfiguration.getHomePositionX());
-				}
-				var homeY;
-				if (machineConfiguration.hasHomePositionY()) {
-					homeY = "Y" + xyzFormat.format(machineConfiguration.getHomePositionY());
-				}
-				writeBlock(gAbsIncModal.format(90), gFormat.format(53), gMotionModal.format(0), homeX, homeY);
-			};
-			break;
-		case "G30P3":
-			if (!machineConfiguration.hasHomePositionX() && !machineConfiguration.hasHomePositionY()) {
-				writeBlock(gFormat.format(30), "P3 " + gAbsIncModal.format(91), "X" + xyzFormat.format(0), "Y" + xyzFormat.format(0)); // return to home
-			} else {
-				var homeX;
-				if (machineConfiguration.hasHomePositionX()) {
-					homeX = "X" + xyzFormat.format(machineConfiguration.getHomePositionX());
-				}
-				var homeY;
-				if (machineConfiguration.hasHomePositionY()) {
-					homeY = "Y" + xyzFormat.format(machineConfiguration.getHomePositionY());
-				}
-				writeBlock(gAbsIncModal.format(90), gFormat.format(53), gMotionModal.format(0), homeX, homeY);
-			};
-			break;
-		case "G30P4":
-			if (!machineConfiguration.hasHomePositionX() && !machineConfiguration.hasHomePositionY()) {
-				writeBlock(gFormat.format(30), "P4 " + gAbsIncModal.format(91), "X" + xyzFormat.format(0), "Y" + xyzFormat.format(0)); // return to home
-			} else {
-				var homeX;
-				if (machineConfiguration.hasHomePositionX()) {
-					homeX = "X" + xyzFormat.format(machineConfiguration.getHomePositionX());
-				}
-				var homeY;
-				if (machineConfiguration.hasHomePositionY()) {
-					homeY = "Y" + xyzFormat.format(machineConfiguration.getHomePositionY());
-				}
-				writeBlock(gAbsIncModal.format(90), gFormat.format(53), gMotionModal.format(0), homeX, homeY);
-			};
-			break;
-		case "G53":
-			if (!machineConfiguration.hasHomePositionX() && !machineConfiguration.hasHomePositionY()) {
-				writeBlock(gFormat.format(53), "X" + xyzFormat.format(0), "Y" + xyzFormat.format(machineConfiguration.getDepth())); // return to home
-			} else {
-				var homeX;
-				if (machineConfiguration.hasHomePositionX()) {
-					homeX = "X" + xyzFormat.format(machineConfiguration.getHomePositionX());
-				}
-				var homeY;
-				if (machineConfiguration.hasHomePositionY()) {
-					homeY = "Y" + xyzFormat.format(machineConfiguration.getDepth()); // homeY = "Y" + xyzFormat.format(machineConfiguration.getHomePositionY());
-				}
-				writeBlock(gAbsIncModal.format(90), gFormat.format(53), gMotionModal.format(0), homeX, homeY);
-			};
-			break;
-
-		case "none":
-			break;
-	}
+	simulateReturn(getProperty("homeZatEnd"), true);
+	writeEndXY();
 	//06/19/2020 -swissi
-	if (properties.resetRotary) {
+	if (getProperty("resetRotary")) {
 		if (machineConfiguration.isMachineCoordinate(0)) {
 			writeBlock(mFormat.format(26) + "/A");
 			writeBlock(gFormat.format(92) + " A0");
@@ -2673,23 +3161,23 @@ function onClose() {
 
 	//Add a user defined command to the end of the job file -swissi
 	//If the command does not start with a gG or mM and the 2nd character is not a number, the command will be added as a comment
-	if (properties.addCommandEnd != "") {
-		var addCom1 = properties.addCommandEnd.charAt(0);
-		var addCom2 = properties.addCommandEnd.charAt(1);
+	if (getProperty("addCommandEnd") != "") {
+		var addCom1 = getProperty("addCommandEnd").charAt(0);
+		var addCom2 = getProperty("addCommandEnd").charAt(1);
 		if ((addCom1.toUpperCase() == "G" || addCom1.toUpperCase() == "M") && !isNaN(addCom2)) {
-			if (properties.showSequenceNumbers) {
-				writeWords2("N" + sequenceNumber, properties.addCommandEnd);
-				sequenceNumber += properties.sequenceNumberIncrement;
+			if (getProperty("showSequenceNumbers")) {
+				writeWords2("N" + sequenceNumber, getProperty("addCommandEnd"));
+				sequenceNumber += getProperty("sequenceNumberIncrement");
 			} else {
-				writeln(properties.addCommandEnd);
+				writeln(getProperty("addCommandEnd"));
 			}
 		} else {
-			writeComment(properties.addCommandEnd);
+			writeComment(getProperty("addCommandEnd"));
 		}
 	}
 
 	// Clear all CNC12 User-String-Variables when used -swissi
-	if (properties.writeCNC12Vars) {
+	if (getProperty("writeCNC12Vars")) {
 
 		writeComment("Resetting all used CNC12 User-String-Variables");
 		//*writeComment("disabled until CNC12 allows to reset User-String-Variables");

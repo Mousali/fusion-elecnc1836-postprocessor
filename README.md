@@ -12,6 +12,24 @@ CNC VOX uses this Autodesk Fusion postprocessor to generate `.nc` files for its 
 
 The original source notice remains in the postprocessor. Copyright (C) 2012-2020 by Autodesk, Inc. All rights reserved.
 
+## Version 7
+
+The cloud machine uses `cloud://Centroid_Mill_CNC_VOX_ELECNC1836.cps`. The post requires Autodesk CAM post engine revision 50198 or later. Keep the existing filename when updating the cloud library.
+
+### Job header on Windows
+
+Install [CNCVOX1836Header](CNCVOX1836Header/) on each posting PC. Save the folder with both its Python file and manifest. In Fusion, open **Scripts and Add-Ins**, add the folder under **Add-Ins**, run **CNCVOX1836Header** and enable **Run on Startup**. Open Post Process again after installation. Selecting the cloud post alone does not install this helper.
+
+The header lists the parent Fusion folder as the client, design, Brisbane ISO timestamp, setup, program comments, WCS and the generating user when available. Each design parameter gets a separate line, with favourites first. This includes text parameters and automatic dimensions. Review the NC file for confidential values before sharing it. Long header lines are limited to 120 characters. Parentheses in values become square brackets.
+
+The helper refreshes a local JSON snapshot in the personal Posts folder on document activation, save and opening Post Process. The post checks the document, cloud file, version and snapshot age. If the client or parameters show **Unavailable**, check that the helper is running and reopen Post Process to refresh the 15-minute snapshot. An unsaved design has no cloud folder.
+
+### Machine and cycle settings
+
+- The post supports machine simulation and checks configured travel, tool limits and spindle speed when available. Check the actual fixture and reference positions independently.
+- Optional **Stock bounds** emits CNC12 graphics comments. **Fine 3D linearisation** changes post tolerance from 0.01 mm to 0.002 mm. Both default to off.
+- **Verified rigid tapping** defaults to off. Enable it only after verifying the spindle synchronisation, encoder and CNC12 configuration. This option supports pitch output and full-retract peck tapping.
+
 ## Using the post
 
 1. Download [Centroid_Mill_CNC_VOX_ELECNC1836.cps](Centroid_Mill_CNC_VOX_ELECNC1836.cps). Keep the filename intact.
@@ -27,7 +45,7 @@ Choose a configured Z return under **Z-Positions at End of Job**. With custom pa
 
 Posting fails if the Z return is disabled, either coordinate is missing or invalid, or the target falls outside the ELECNC1836 Fusion profile (X −40 to 1840 mm, Y −40 to 3620 mm). Verify the controller travel limits, Z return and clearance over the full parking path before use. The post cannot check the physical setup.
 
-The other XY return options retain their previous behaviour.
+When XY return is set to G28 and the machine provides home coordinates, the post uses a G53 rapid to the configured axes. Otherwise it uses G28. All XY returns require a Z return.
 
 ## Program number and filename
 
@@ -39,7 +57,7 @@ The other XY return options retain their previous behaviour.
 {BrisbaneDate}_{FusionFolder}_{documentName}_{nc_program_setup_name}_{nc_program_comment}.nc
 ```
 
-Automatic naming depends on the separate `CNCVOX1836Names` Fusion add-in and the configured cloud post. This repository contains only the postprocessor and its documentation. The add-in and machine definition are installed separately.
+Automatic naming depends on the separate `CNCVOX1836Names` Fusion add-in and the configured cloud post. The filename add-in and machine definition are installed separately. The included header add-in only supplies header data.
 
 ## Default settings
 
@@ -52,6 +70,10 @@ Automatic naming depends on the separate `CNCVOX1836Names` Fusion add-in and the
 | Maximum tool number | 200 |
 | Duplicate tool number check | Enabled |
 | Sequence numbers and optional stops | Disabled |
+
+## Version 7 verification
+
+Offline checks cover post options, rejection of invalid parking targets, configured machine limits, tapping and linearisation. The header change preserved all non-comment lines across nine Fusion test programs. Physical machine testing remains outstanding.
 
 ## Initial verification
 
